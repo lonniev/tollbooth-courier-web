@@ -42,6 +42,15 @@ key.
   Clave, Pricing Studio) can be used instead of the passkey.
 - **No NIP-05 registry.** Any resolvable alias is accepted.
 
+## Hosting
+
+Cloudflare Pages project `tollbooth-courier-web`, connected to this repo:
+a push to `main` deploys `public/` to courier.tollbooth-dpyc.com, and every
+other branch gets a preview on `*.tollbooth-courier-web.pages.dev`. There is no
+build step yet. `public/_headers` sets a strict Content-Security-Policy
+(`default-src 'self'`, no third-party scripts, no framing); the app will widen
+`connect-src` only to the relays it reads from.
+
 ## License
 
 Apache-2.0, see [LICENSE](LICENSE).
