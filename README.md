@@ -16,12 +16,91 @@ stated relay, and answers it here. The nsec never passes through the chat.
 
 `courier_url` is optional. Full Nostr clients keep replying exactly as before.
 
-## Status
+## What the page does
 
-No app code yet. The signers, DM unwrap and courier form model are being
-built in [`@tollbooth-dpyc/web`](https://github.com/lonniev/tollbooth-web)
-(P1). A security review (P1.5) comes before this page (P2) handles any real
-key.
+1. **Reads the link.** `parseCourierLink` reads the fragment's hints:
+   `v`, `relay`, `nonce`, `op`, `to`, `svc` and `exp`. The page shows them as
+   hints only.
+2. **Opens the patron's key.**
+   - **Passkey (default).** `PasskeySigner` holds the key: import the nsec
+     once, then unlock with the passkey. A new key can be generated, and its
+     nsec is shown once. There is no recovery export and no relay copy.
+   - **Other signers.** A NIP-07 extension, or a NIP-46 bunker (a
+     `bunker://` link or any resolvable NIP-05 name).
+3. **Finds the request.** `findCourierRequest` looks on the link's relay. If a
+   stranger's DM carries the same nonce, the request the operator attested
+   wins. Anything past its NIP-40 expiry is skipped.
+4. **Decides whether it may answer** (`src/trust.ts`), failing closed. It
+   refuses unless all of these hold:
+   - the request carries a form;
+   - its operator attestation verifies;
+   - it was attested by the operator the link names;
+   - that operator is an **active member of the
+     [DPYC registry](https://github.com/lonniev/dpyc-community)**. The page
+     shows its registered name.
+   - the attested service matches the form's service.
+
+   It never passes `allowUnverified`. A refused request is shown as text
+   only, with its inputs disabled.
+5. **Asks before signing** (`src/consent.ts`). The consent sheet lists every
+   value sent (secrets by length only), the operator, the one-time key it is
+   encrypted to, the one relay, and the Nostr event kinds (14 inside 13 inside
+   1059). Nothing is signed until the patron presses **Sign and send**. A
+   passkey key is locked right after, and on `pagehide`.
+
+All Nostr and courier logic is
+[`@tollbooth-dpyc/web`](https://github.com/lonniev/tollbooth-web) 4.5.0. This
+repo adds the screens, the registry check, the consent sheet and the hardening
+below. The security review behind it is `SECURITY-REVIEW.md` in tollbooth-web.
+
+## Hardening
+
+- **CSP with Trusted Types** (`frontend/public/_headers`):
+  `default-src 'none'`; scripts, styles and the Worker only from this origin;
+  `connect-src 'self' wss: https:`; `require-trusted-types-for 'script'`.
+  - `wss:` is for relays, which come from the link and the form.
+  - `https:` is for NIP-05 bunker names (any domain's
+    `/.well-known/nostr.json`) and the registry on `raw.githubusercontent.com`.
+  - The only Trusted Types policy, `courier-worker`, accepts nothing but this
+    build's own `/assets/*.js` Worker (`src/workerUrl.ts`).
+  - `upgrade-insecure-requests` is left out on purpose: the site is HTTPS-only,
+    every asset is same-origin, relays must be `wss://`, and the directive
+    would stop the e2e test from serving the real build.
+- **Text only.** Nothing from a DM, form or attestation reaches the DOM except
+  as React text. Trusted Types would refuse an HTML sink anyway.
+- **L2.** Before making a passkey, the page asks the browser whether it has
+  WebAuthn PRF. If enrolment fails after the passkey exists, the page reports
+  it with `PublicKeyCredential.signalUnknownCredential`, so the passkey manager
+  does not offer a useless passkey again.
+- **L3.** If the key-holder Worker fails to load or crashes, every call fails
+  with a message instead of hanging (`src/keyChannel.ts`).
+- **Pinned.** `nostr-tools`, `@tollbooth-dpyc/web` and React are pinned
+  exactly, with a lockfile. The build is reproducible, and CI checks that.
+
+## Develop
+
+```sh
+cd frontend
+npm ci
+npm run dev        # Vite dev server (no CSP; `npm run build` is the real thing)
+npm test           # unit tests (node --test)
+npm run build      # tests, typecheck, Vite build into dist/
+npx playwright install chromium
+npm run test:e2e   # the built dist/ under its _headers, in Chromium
+```
+
+The e2e tests serve `dist/` the way Pages does, with `_headers`, at
+`courier.tollbooth-dpyc.com` mapped to localhost. They play the relay with
+Playwright's WebSocket routing and the registry with request routing, and use a
+CDP virtual authenticator with PRF. They run on tollbooth-dpyc's own request
+(`frontend/fixtures/courier/`). Covered:
+- passkey enrolment, unlock, consent and a send that decrypts to exactly the
+  reply;
+- a self-attested phishing link with HTML in its form, refused and shown as
+  text;
+- a NIP-07 extension;
+- a Worker that fails to load;
+- Trusted Types actually enforced.
 
 ## Design decisions
 
@@ -51,10 +130,7 @@ courier.tollbooth-dpyc.com. A push to `main` that touches `frontend/` runs
 `wrangler pages deploy dist`. It needs the repo secrets `CLOUDFLARE_API_TOKEN`
 and `CLOUDFLARE_ACCOUNT_ID`, as every DPYC front end does.
 
-There is no bundler yet; the build copies `frontend/public/` to `dist/`.
-`frontend/public/_headers` sets a strict Content-Security-Policy
-(`default-src 'self'`, no third-party scripts, no framing); the app will widen
-`connect-src` only to the relays it reads from.
+Only `main` deploys; pull requests get CI but no Pages preview.
 
 ## License
 

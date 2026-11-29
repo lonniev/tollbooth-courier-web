@@ -1,10 +1,30 @@
 {
   "name": "tollbooth-courier-web",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Secure Courier in the browser, served at courier.tollbooth-dpyc.com",
   "license": "Apache-2.0",
+  "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-strip-types --test 'src/**/*.test.ts'",
+    "build": "npm test && npm run typecheck && vite build",
+    "test:e2e": "node --experimental-strip-types --test 'e2e/**/*.e2e.ts'"
+  },
+  "dependencies": {
+    "@tollbooth-dpyc/web": "4.5.0",
+    "nostr-tools": "2.26.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "playwright": "1.65.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
   }
 }
