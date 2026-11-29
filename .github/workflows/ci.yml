@@ -1,0 +1,49 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          check-latest: true
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # Unit tests, typecheck and the Vite build: what the deploy runs.
+      - run: npm run build
+      - name: The build is reproducible
+        run: |
+          set -euo pipefail
+          (cd dist && find . -type f | sort | xargs sha256sum) > /tmp/first
+          rm -rf dist && npx vite build > /dev/null
+          (cd dist && find . -type f | sort | xargs sha256sum) > /tmp/second
+          diff /tmp/first /tmp/second
+      - run: npm audit --omit=dev --audit-level=moderate
+  e2e:
+    # The built page under its real _headers (CSP + Trusted Types) in Chromium,
+    # with a CDP virtual authenticator that has PRF.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          check-latest: true
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
