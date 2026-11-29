@@ -1,0 +1,10 @@
+{
+  "name": "tollbooth-courier-web",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Secure Courier in the browser, served at courier.tollbooth-dpyc.com",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  }
+}

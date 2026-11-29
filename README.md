@@ -42,6 +42,20 @@ key.
   Clave, Pricing Studio) can be used instead of the passkey.
 - **No NIP-05 registry.** Any resolvable alias is accepted.
 
+## Hosting
+
+Cloudflare Pages project `tollbooth-courier-web` (Direct Upload), at
+courier.tollbooth-dpyc.com. A push to `main` that touches `frontend/` runs
+`.github/workflows/deploy-frontend.yml`, the fleet's shared
+`dpyc-community` deploy: `npm ci` and `npm run build` in `frontend/`, then
+`wrangler pages deploy dist`. It needs the repo secrets `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID`, as every DPYC front end does.
+
+There is no bundler yet; the build copies `frontend/public/` to `dist/`.
+`frontend/public/_headers` sets a strict Content-Security-Policy
+(`default-src 'self'`, no third-party scripts, no framing); the app will widen
+`connect-src` only to the relays it reads from.
+
 ## License
 
 Apache-2.0, see [LICENSE](LICENSE).
