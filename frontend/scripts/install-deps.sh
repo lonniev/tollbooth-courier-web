@@ -21,7 +21,7 @@ if [[ -z "$WEB_SRC" ]]; then
 fi
 PACK_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP:-}" "${PACK_DIR}"' EXIT
-(cd "$WEB_SRC" && npm ci && npm pack --pack-destination "$PACK_DIR")
+(cd "$WEB_SRC" && npm ci && npm run build && npm pack --pack-destination "$PACK_DIR")
 PACK="$(ls "$PACK_DIR"/tollbooth-dpyc-web-*.tgz | tail -1)"
 npm pkg set "dependencies.@tollbooth-dpyc/web=file:${PACK}"
 npm install
