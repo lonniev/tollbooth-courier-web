@@ -10,7 +10,7 @@ import { finalizeEvent, getPublicKey, nip19, nip44, type Event as NostrEvent, ty
 import { unwrapEvent } from "nostr-tools/nip59";
 import { hexToBytes } from "nostr-tools/utils";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from "playwright";
-import { courierRequest, courierUrl, fixtureNow, formWith, newKey, patronSk, wire } from "../fixtures/courier/requests.ts";
+import { approvalForm, courierRequest, courierUrl, fixtureNow, formWith, newKey, patronSk, wire } from "../fixtures/courier/requests.ts";
 import { REGISTRY_URL } from "../src/registry.ts";
 import { servePages } from "./pagesServer.ts";
 
@@ -22,7 +22,7 @@ let origin = "";
 const registry = { version: "1.1.0", members: [{ npub: wire.operator_npub, role: "operator", status: "active", display_name: "Schwab MCP" }] };
 
 /** One browser tab with a passkey authenticator, a relay serving `events`, and the registry. */
-async function tab(opts: { events: () => NostrEvent[]; published: NostrEvent[]; blockWorker?: boolean; extensionKey?: Uint8Array }) {
+async function tab(opts: { events: () => NostrEvent[]; published: NostrEvent[]; blockWorker?: boolean; extensionKey?: Uint8Array; registry?: typeof registry }) {
   const context: BrowserContext = await browser.newContext();
   const page: Page = await context.newPage();
   const cdp: CDPSession = await context.newCDPSession(page);
@@ -60,7 +60,7 @@ async function tab(opts: { events: () => NostrEvent[]; published: NostrEvent[]; 
     });
   }
   await page.clock.setFixedTime(fixtureNow * 1000);
-  await page.route(REGISTRY_URL, (r) => r.fulfill({ json: registry, headers: { "access-control-allow-origin": "*" } }));
+  await page.route(REGISTRY_URL, (r) => r.fulfill({ json: opts.registry ?? registry, headers: { "access-control-allow-origin": "*" } }));
   if (opts.blockWorker) await page.route(/\/assets\/worker-[\w-]+\.js$/, (r) => r.fulfill({ status: 404, body: "gone" }));
   await page.routeWebSocket(/^wss:\/\/(relay|evil)\.example/, (ws) => {
     ws.onMessage((raw) => {
@@ -120,8 +120,13 @@ describe("the courier page, built, under its CSP", () => {
     const published: NostrEvent[] = [];
     const { context, page, credentials, cspViolations } = await tab({ events: () => [wire.nip04, wire.gift_wrap], published });
     await open(page, wire.courier_url);
-    await page.getByText("schwab-operator").first().waitFor();
+    await page.getByRole("heading", { name: "Schwab Operator" }).waitFor();
 
+    const user = page.getByLabel("Request npub");
+    assert.equal(await user.inputValue(), wire.patron_npub);
+    assert.equal(await user.getAttribute("autocomplete"), "username");
+    assert.equal(await user.getAttribute("readonly"), "");
+    assert.equal(await page.getByLabel("Your nsec").getAttribute("autocomplete"), "current-password");
     await page.getByLabel("Your nsec").fill(nip19.nsecEncode(patronSk));
     await page.getByRole("button", { name: "Keep this key with a passkey" }).click();
 
@@ -165,7 +170,7 @@ describe("the courier page, built, under its CSP", () => {
     // A second visit finds the key on this device and asks only for the passkey.
     await open(page, wire.courier_url);
     await page.reload();
-    await page.getByRole("button", { name: "Unlock with your passkey" }).click();
+    await page.getByRole("button", { name: "Unlock with passkey" }).click();
     await page.getByRole("heading", { name: "Schwab operator credentials" }).waitFor();
     assert.equal((await credentials()).length, 1);
     assert.deepEqual(await cspViolations(), []);
@@ -206,8 +211,7 @@ describe("the courier page, built, under its CSP", () => {
     const published: NostrEvent[] = [];
     const { context, page, credentials, cspViolations } = await tab({ events: () => [wire.gift_wrap], published, extensionKey: patronSk });
     await open(page, wire.courier_url);
-    await page.getByText("Use another signer").click();
-    await page.getByRole("button", { name: "Use my browser extension (NIP-07)" }).click();
+    await page.getByRole("button", { name: "Nostr extension" }).click();
     assert.match(await page.getByTestId("verdict").innerText(), /From Schwab MCP/);
     await page.getByLabel("App key (required)").fill("AK");
     await page.getByLabel("Secret (required)").fill("S");
@@ -229,6 +233,50 @@ describe("the courier page, built, under its CSP", () => {
     await page.getByLabel("Your nsec").fill(nip19.nsecEncode(patronSk));
     await page.getByRole("button", { name: "Keep this key with a passkey" }).click();
     await page.getByText(/The key holder stopped/).waitFor({ timeout: 10_000 });
+    await context.close();
+  });
+
+  it("opens a vault-filled nsec without a passkey, and an approval is chips plus Confirm & reply", async () => {
+    const operatorSk = newKey();
+    const deliverySk = newKey();
+    const opNpub = nip19.npubEncode(getPublicKey(operatorSk));
+    const ev = courierRequest({ deliverySk, form: structuredClone(approvalForm), attestedBy: operatorSk });
+    const url = courierUrl({
+      relay: wire.relay, nonce: wire.nonce, op: opNpub,
+      to: wire.patron_npub, svc: "npub_ownership", exp: wire.expires_at,
+    });
+    const published: NostrEvent[] = [];
+    const { context, page, credentials, cspViolations } = await tab({
+      events: () => [ev], published,
+      registry: { version: "1.1.0", members: [{ npub: opNpub, role: "operator", status: "active", display_name: "Task Booth" }] },
+    });
+    await open(page, url);
+    await page.getByRole("heading", { name: "Npub Ownership" }).waitFor();
+    await page.getByLabel("Your nsec").fill(nip19.nsecEncode(patronSk));
+    await page.getByRole("button", { name: "Open with this key" }).click();
+
+    const verdict = page.getByTestId("verdict");
+    await verdict.waitFor();
+    assert.match(await verdict.innerText(), /From Task Booth, a registered DPYC operator/);
+    assert.equal((await credentials()).length, 0, "a vault fill does not make a passkey");
+    assert.equal(await page.getByLabel("confirm", { exact: false }).count(), 0, "the raw confirm field is hidden");
+    await page.getByRole("heading", { name: "Approve this request" }).waitFor();
+    assert.equal(await page.getByRole("radio", { name: "2h" }).getAttribute("aria-checked"), "true");
+    await page.getByRole("radio", { name: "1d" }).click();
+    await page.getByRole("button", { name: "Confirm & reply" }).click();
+
+    const sheet = page.getByTestId("consent");
+    const text = await sheet.innerText();
+    assert.match(text, /Task Booth \(operator\)/);
+    assert.match(text, /confirm\s+approved/i);
+    assert.match(text, /Remember for\s+1d/);
+    assert.equal(published.length, 0, "nothing is sent before Sign and send");
+    await page.getByRole("button", { name: "Sign and send" }).click();
+    await page.getByTestId("sent").waitFor();
+    assert.equal(published.length, 1);
+    const rumor = unwrapEvent(published[0], deliverySk);
+    assert.deepEqual(JSON.parse(rumor.content), { confirm: "approved", cache_duration: "1d", nonce: wire.nonce, rendezvous_relay: wire.relay });
+    assert.deepEqual(await cspViolations(), []);
     await context.close();
   });
 });

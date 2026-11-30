@@ -17,7 +17,8 @@ jobs:
           check-latest: true
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+      - name: Install (pack @tollbooth-dpyc/web from PR #151 until 4.7.0 is on npm)
+        run: ./scripts/install-deps.sh
       # Unit tests, typecheck and the Vite build: what the deploy runs.
       - run: npm run build
       - name: The build is reproducible
@@ -43,7 +44,8 @@ jobs:
           check-latest: true
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+      - name: Install (pack @tollbooth-dpyc/web from PR #151 until 4.7.0 is on npm)
+        run: ./scripts/install-deps.sh
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run test:e2e
