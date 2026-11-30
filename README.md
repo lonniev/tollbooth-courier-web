@@ -67,10 +67,6 @@ All Nostr and courier logic is
 [`@tollbooth-dpyc/web`](https://github.com/lonniev/tollbooth-web) 4.7.0. This
 repo adds the screens, the registry check, the consent sheet and the hardening
 below. The security review behind it is `SECURITY-REVIEW.md` in tollbooth-web.
-Until 4.7.0 is on npm, `frontend/scripts/install-deps.sh` packs
-[tollbooth-web#151](https://github.com/lonniev/tollbooth-web/pull/151) and
-installs that tarball (CI does the same). After publish, pin 4.7.0 in the
-lockfile and return to `npm ci`.
 
 ## Hardening
 
@@ -100,7 +96,7 @@ lockfile and return to `npm ci`.
 
 ```sh
 cd frontend
-./scripts/install-deps.sh   # or `npm ci` once 4.7.0 is on npm
+npm ci
 npm run dev        # Vite dev server (no CSP; `npm run build` is the real thing)
 npm test           # unit tests (node --test)
 npm run build      # tests, typecheck, Vite build into dist/
