@@ -19,14 +19,24 @@ stated relay, and answers it here. The nsec never passes through the chat.
 ## What the page does
 
 1. **Reads the link.** `parseCourierLink` reads the fragment's hints:
-   `v`, `relay`, `nonce`, `op`, `to`, `svc` and `exp`. The page shows them as
-   hints only.
-2. **Opens the patron's key.**
-   - **Passkey (default).** `PasskeySigner` holds the key: import the nsec
-     once, then unlock with the passkey. A new key can be generated, and its
-     nsec is shown once. There is no recovery export and no relay copy.
-   - **Other signers.** A NIP-07 extension, or a NIP-46 bunker (a
-     `bunker://` link or any resolvable NIP-05 name).
+   `v`, `relay`, `nonce`, `op`, `to`, `svc` and `exp`. The page shows a
+   service card: the service name and mark, an expiry countdown, and the
+   relay as a chip. These remain hints; the page checks them against the
+   request itself.
+2. **Opens the patron's key.** The actions are shown equally:
+   - **Unlock with passkey**, when this device already keeps that key.
+   - **Fill from a password manager.** A visible request-npub field
+     (`autocomplete="username"`, read-only) and the nsec as
+     `type="password"` `autocomplete="current-password"`. That opens the
+     request at once; "Keep this key with a passkey" is optional afterwards.
+   - **Use a bunker** (NIP-46: a `bunker://` link or any resolvable NIP-05
+     name).
+   - **Nostr extension** (NIP-07), when one that can encrypt NIP-44 is
+     present.
+
+   A new key can still be generated; its nsec is shown once. There is no
+   recovery export and no relay copy. If enrolment finds no PRF, the page
+   says so briefly and points at the vault or a bunker.
 3. **Finds the request.** `findCourierRequest` looks on the link's relay. If a
    stranger's DM carries the same nonce, the request the operator attested
    wins. Anything past its NIP-40 expiry is skipped.
@@ -42,14 +52,19 @@ stated relay, and answers it here. The nsec never passes through the chat.
 
    It never passes `allowUnverified`. A refused request is shown as text
    only, with its inputs disabled.
-5. **Asks before signing** (`src/consent.ts`). The consent sheet lists every
-   value sent (secrets by length only), the operator, the one-time key it is
-   encrypted to, the one relay, and the Nostr event kinds (14 inside 13 inside
-   1059). Nothing is signed until the patron presses **Sign and send**. A
-   passkey key is locked right after, and on `pagehide`.
+5. **Draws the form, then asks before signing.** After unlock,
+   `CourierForm` from `@tollbooth-dpyc/web/react` draws the request. An
+   approval (such as `npub_ownership`) hides the raw confirm field, shows
+   choice fields as chips, fills empty non-choice values with "approved",
+   and offers **Confirm & reply**. A credentials form stays a field list.
+   The consent sheet (`src/consent.ts`) still lists every value sent
+   (secrets by length only), the operator, the one-time key it is encrypted
+   to, the one relay, and the Nostr event kinds (14 inside 13 inside 1059).
+   Nothing is signed until the patron presses **Sign and send**. A passkey
+   key is locked right after, and on `pagehide`.
 
 All Nostr and courier logic is
-[`@tollbooth-dpyc/web`](https://github.com/lonniev/tollbooth-web) 4.5.0. This
+[`@tollbooth-dpyc/web`](https://github.com/lonniev/tollbooth-web) 4.7.0. This
 repo adds the screens, the registry check, the consent sheet and the hardening
 below. The security review behind it is `SECURITY-REVIEW.md` in tollbooth-web.
 
@@ -96,6 +111,8 @@ CDP virtual authenticator with PRF. They run on tollbooth-dpyc's own request
 (`frontend/fixtures/courier/`). Covered:
 - passkey enrolment, unlock, consent and a send that decrypts to exactly the
   reply;
+- a vault-filled nsec (no passkey) answering an approval as chips and
+  Confirm & reply, then the consent sheet;
 - a self-attested phishing link with HTML in its form, refused and shown as
   text;
 - a NIP-07 extension;

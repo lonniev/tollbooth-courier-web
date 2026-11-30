@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { nip19 } from "nostr-tools";
 import {
   CourierFormError, findCourierRequest, initialValues, type CourierLink, type CourierRequest, type Signer,
 } from "@tollbooth-dpyc/web";
+import { CourierForm } from "@tollbooth-dpyc/web/react";
 import { ConsentSheet } from "./ConsentSheet.tsx";
 import { consentFor, type Consent } from "./consent.ts";
 import { registry } from "./registryCache.ts";
@@ -12,7 +13,22 @@ type Loaded = { request: CourierRequest; trust: Trust };
 type State = { phase: "loading" } | { phase: "none" } | { phase: "error"; message: string } | ({ phase: "loaded" } & Loaded);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const KIND_LABEL = { credentials: "Credentials request", approval: "Approval request" } as const;
+
+const formClassNames = {
+  root: "courier-form",
+  kind: "kind",
+  title: "form-title",
+  description: "description",
+  peer: "peer",
+  field: "field",
+  hint: "hint",
+  choices: "choices",
+  choice: "choice-chip",
+  choiceSelected: "selected",
+  error: "error",
+  submit: "action primary",
+  banner: "form-banner",
+};
 
 export function RequestPanel(props: { link: CourierLink; signer: Signer; onSwitchSigner(): void }) {
   const { link, signer } = props;
@@ -61,55 +77,38 @@ export function RequestPanel(props: { link: CourierLink; signer: Signer; onSwitc
   const form = request.form;
   const disabled = !trust.ok;
 
-  const review = () => {
+  const banner: ReactNode = trust.ok ? (
+    <div className="verdict ok" data-testid="verdict">
+      <p><strong>From {trust.operator.displayName}</strong>, a registered DPYC {trust.operator.role.replace(/_/g, " ")}.</p>
+      <p className="small">Operator key <code className="npub">{trust.operatorNpub}</code>, checked against the DPYC registry.</p>
+    </div>
+  ) : (
+    <div className="verdict refused" data-testid="verdict" role="alert">
+      <p><strong>This page will not answer this request.</strong> {trust.reason}</p>
+      <p className="small">If you expected it, ask for a new request, or answer it in your Nostr client. What it says is shown below as text only.</p>
+      {trust.retry && <button type="button" onClick={() => void load()}>Check again</button>}
+    </div>
+  );
+
+  const review = (submitValues: Record<string, string>) => {
     if (!trust.ok) return;
     setFormError("");
-    try { setConsent(consentFor(request, trust.operator, trust.operatorNpub, values)); } catch (e) {
+    setValues(submitValues);
+    try { setConsent(consentFor(request, trust.operator, trust.operatorNpub, submitValues)); } catch (e) {
       if (e instanceof CourierFormError) setFormError(e.message); else throw e;
     }
   };
 
   return (
-    <section className="panel" aria-labelledby="request-h">
-      {trust.ok ? (
-        <div className="verdict ok" data-testid="verdict">
-          <p><strong>From {trust.operator.displayName}</strong>, a registered DPYC {trust.operator.role.replace(/_/g, " ")}.</p>
-          <p className="small">Operator key <code className="npub">{trust.operatorNpub}</code>, checked against the DPYC registry.</p>
-        </div>
-      ) : (
-        <div className="verdict refused" data-testid="verdict" role="alert">
-          <p><strong>This page will not answer this request.</strong> {trust.reason}</p>
-          <p className="small">If you expected it, ask for a new request, or answer it in your Nostr client. What it says is shown below as text only.</p>
-          {trust.retry && <button type="button" onClick={() => void load()}>Check again</button>}
-        </div>
-      )}
+    <section className="panel request" aria-labelledby={form ? "courier-form-h" : "request-h"}>
+      {!form && banner}
       {trust.warnings.map((w) => <p key={w} className="warning">{w}</p>)}
 
       {form ? (
-        <form onSubmit={(e) => { e.preventDefault(); review(); }} noValidate>
-          <p className="kind">{KIND_LABEL[form.kind]} · {form.service}</p>
-          <h2 id="request-h">{form.title}</h2>
-          {form.description && <p className="description">{form.description}</p>}
-          {form.peerNpub && <p>This would let <code className="npub">{form.peerNpub}</code> see your account.</p>}
-          {form.patronNpub && <p>Asked for by <code className="npub">{form.patronNpub}</code>.</p>}
-          {form.fields.map((f) => (
-            <div className="field" key={f.name}>
-              <label htmlFor={`f-${f.name}`}>{f.title}{f.required ? " (required)" : ""}</label>
-              {f.description && <p className="hint" id={`d-${f.name}`}>{f.description}</p>}
-              <input
-                id={`f-${f.name}`} name={f.name} disabled={disabled}
-                type={f.sensitive ? "password" : "text"} autoComplete="off" spellCheck={false}
-                aria-describedby={f.description ? `d-${f.name}` : undefined}
-                list={f.examples?.length ? `x-${f.name}` : undefined}
-                value={values[f.name] ?? ""}
-                onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
-              />
-              {f.examples?.length ? <datalist id={`x-${f.name}`}>{f.examples.map((x) => <option key={x} value={x} />)}</datalist> : null}
-            </div>
-          ))}
-          {formError && <p className="error" role="alert">{formError}</p>}
-          <button type="submit" className="primary" disabled={disabled}>Review your answer</button>
-        </form>
+        <CourierForm
+          form={form} values={values} onChange={setValues} onSubmit={review}
+          disabled={disabled} banner={banner} error={formError} classNames={formClassNames}
+        />
       ) : (
         <>
           <h2 id="request-h">The request</h2>
@@ -117,6 +116,7 @@ export function RequestPanel(props: { link: CourierLink; signer: Signer; onSwitc
         </>
       )}
       <p className="small">Delivered by <code className="npub">{nip19.npubEncode(request.dm.senderPubkey)}</code> on {link.relay}.</p>
+      <p><button type="button" className="text-button" onClick={props.onSwitchSigner}>Use another key</button></p>
 
       {consent && trust.ok && (
         <ConsentSheet consent={consent} request={request} values={values} signer={signer} onCancel={() => setConsent(null)} />

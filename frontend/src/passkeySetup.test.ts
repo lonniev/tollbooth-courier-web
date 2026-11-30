@@ -8,15 +8,19 @@ import { enrollPasskey, prfSupport } from "./passkeySetup.ts";
 const RAW_ID = new Uint8Array([0xfb, 0xff, 0x01, 0x02, 0x03]);
 const RAW_ID_B64URL = "-_8BAgM";
 
-/** An authenticator that makes a passkey but has no PRF: what the SDK sees from such a browser. */
-function noPrfAuthenticator(): Credentials & { made: number } {
+/** An authenticator that makes a passkey but has no PRF at create or get. */
+function noPrfAuthenticator(): Credentials & { made: number; got: number } {
   const authenticator = {
     made: 0,
+    got: 0,
     async create() {
       authenticator.made++;
       return { rawId: RAW_ID.buffer, getClientExtensionResults: () => ({ prf: { enabled: false } }) } as unknown as Credential;
     },
-    async get() { throw new Error("not reached"); },
+    async get() {
+      authenticator.got++;
+      return { rawId: RAW_ID.buffer, getClientExtensionResults: () => ({}) } as unknown as Credential;
+    },
   };
   return authenticator;
 }
@@ -32,6 +36,7 @@ describe("passkey enrolment", () => {
       PrfUnsupportedError,
     );
     assert.equal(credentials.made, 1);
+    assert.equal(credentials.got, 1);
     assert.deepEqual(signalled, [{ rpId: "tollbooth-dpyc.com", credentialId: RAW_ID_B64URL }]);
     assert.deepEqual(await vault.list(), []);
   });

@@ -10,6 +10,7 @@ const read = (name: string) => JSON.parse(readFileSync(new URL(`./${name}`, impo
 
 export const wire = read("wire.json");
 export const credentialForm = read("credential_form.json");
+export const approvalForm = read("approval.json");
 export const patronSk = hexToBytes(wire.patron_nsec_hex as string);
 export const patronHex = getPublicKey(patronSk);
 /** A time inside the fixture request's NIP-40 window. */
