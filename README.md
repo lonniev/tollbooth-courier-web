@@ -64,7 +64,7 @@ stated relay, and answers it here. The nsec never passes through the chat.
    key is locked right after, and on `pagehide`.
 
 All Nostr and courier logic is
-[`@tollbooth-dpyc/web`](https://github.com/lonniev/tollbooth-web) 4.7.0. This
+[`@tollbooth-dpyc/web`](https://github.com/lonniev/tollbooth-web) 4.12.2. This
 repo adds the screens, the registry check, the consent sheet and the hardening
 below. The security review behind it is `SECURITY-REVIEW.md` in tollbooth-web.
 
